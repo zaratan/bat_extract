@@ -12,6 +12,10 @@ export interface DefaultConfig {
     readonly sampleRadius: number;
     readonly minPixelThreshold: number;
     readonly maxDepartmentRetries: number;
+    /** Distance RGB max pour rattacher un pixel à une couleur de légende */
+    readonly maxColorDistance: number;
+    /** Sous ce seuil sur R,G,B un pixel est considéré comme trait/texte (ignoré) */
+    readonly nearBlackThreshold: number;
   };
   readonly network: {
     readonly requestDelayMs: number;
@@ -63,9 +67,11 @@ export type DeepPartial<T> = {
 export const defaultConfig: DefaultConfig = Object.freeze({
   paths: { imagesDir: 'images', outputDir: 'output', tempDir: '.tmp' },
   extraction: {
-    sampleRadius: 30,
-    minPixelThreshold: 10, // ajusté de 15 -> 10 pour cohérence avec implémentation actuelle
-    maxDepartmentRetries: 0,
+    sampleRadius: 6, // petit : éviter de déborder sur les départements voisins (centre fiable)
+    minPixelThreshold: 10,
+    maxDepartmentRetries: 4, // si rien au centre, on élargit progressivement
+    maxColorDistance: 60,
+    nearBlackThreshold: 60,
   },
   network: { requestDelayMs: 1000, timeoutMs: 15000, retryCount: 2 },
   parallel: { maxConcurrentDownloads: 3, maxConcurrentExtractions: 4 },

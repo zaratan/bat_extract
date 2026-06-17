@@ -189,17 +189,15 @@ describe('SmartDepartmentExtractor', () => {
       expect(largeDetected).toBeGreaterThanOrEqual(smallDetected);
     });
 
-    it('devrait respecter un minPixelThreshold élevé (aucune détection)', async () => {
+    it('devrait renvoyer "non détecté" partout sur une image entièrement noire (traits/texte ignorés)', async () => {
       const size = 40;
+      // Image entièrement noire : tous les pixels sont quasi-noirs => ignorés (frontières/texte)
       const buf = Buffer.alloc(size * size * 3, 0);
-      // Peindre 30 pixels d'une couleur mappée
-      for (let i = 0; i < 30; i++) {
-        buf[i * 3] = 150; buf[i * 3 + 1] = 203; buf[i * 3 + 2] = 155;
-      }
       const mockLoader = { loadRaw: jest.fn().mockResolvedValue({ data: buf, width: size, height: size }) };
-      const highThresholdExtractor = new SmartDepartmentExtractor('/tmp/img.png', 'Test', { imageLoader: mockLoader as any, minPixelThreshold: 200 });
-      const mappings = await highThresholdExtractor.extractDepartmentDistribution();
+      const extractor = new SmartDepartmentExtractor('/tmp/img.png', 'Test', { imageLoader: mockLoader as any });
+      const mappings = await extractor.extractDepartmentDistribution();
       expect(mappings.every(m => m.distributionStatus === 'non détecté')).toBe(true);
+      expect(mappings.every(m => m.dominantColor === null)).toBe(true);
     });
   });
 });

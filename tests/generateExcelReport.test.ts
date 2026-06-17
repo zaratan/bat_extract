@@ -143,7 +143,8 @@ describe('ExcelReportGenerator', () => {
 
       const result = await (generator as any).loadAllSpeciesData();
       expect(result).toHaveLength(1);
-      expect(result[0].speciesName).toBe("Barbastelle d'Europe");
+      // Sans generated-species-data.json (non mocké ici), repli sur humanizeSlug.
+      expect(result[0].speciesName).toBe('Barbastelle Deurope');
       expect(result[0].departments['01']).toEqual({
         name: 'Ain',
         distributionStatus: 'assez commune à très commune',
@@ -214,16 +215,6 @@ describe('ExcelReportGenerator', () => {
       const list = await (generator as any).loadAllSpeciesData();
       expect(list).toHaveLength(1);
       expect(list[0].speciesName).toBe('Valid Species');
-    });
-  });
-
-  describe('extractSpeciesNameFromFilename', () => {
-    it('should extract species names correctly', () => {
-      expect((generator as any).extractSpeciesNameFromFilename('barbastelle-deurope-distribution.json')).toBe("Barbastelle d'Europe");
-      expect((generator as any).extractSpeciesNameFromFilename('murin-dalcathoe-distribution.json')).toBe("Murin d'Alcathoe");
-      expect((generator as any).extractSpeciesNameFromFilename('grand-murin-distribution.json')).toBe('Grand Murin');
-      // L'implémentation actuelle capitalise seulement les mots, produisant "Cote d'Or"
-      expect((generator as any).extractSpeciesNameFromFilename('cote-dor-distribution.json')).toBe("Cote d'Or");
     });
   });
 

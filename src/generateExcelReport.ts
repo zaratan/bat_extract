@@ -5,6 +5,7 @@ import {
   COLOR_LEGEND_MAPPING,
   ColorLegendEntry,
 } from '../data/color-legend-mapping.js';
+import { loadSpeciesNameMap, humanizeSlug } from './utils/speciesNames.js';
 
 interface SpeciesData {
   speciesName: string;
@@ -69,6 +70,9 @@ export class ExcelReportGenerator {
         file.endsWith('-distribution.json') && !file.includes('consolidated')
     );
 
+    // Noms officiels (accents/casse) depuis la source faisant autorité.
+    const nameMap = await loadSpeciesNameMap(this.outputDir);
+
     const speciesDataList: SpeciesData[] = [];
 
     for (const file of jsonFiles) {
@@ -78,7 +82,7 @@ export class ExcelReportGenerator {
         const data = JSON.parse(content);
 
         const slug = file.replace('-distribution.json', '');
-        const speciesName = this.extractSpeciesNameFromFilename(file);
+        const speciesName = nameMap.get(slug) ?? humanizeSlug(slug);
         const departments: {
           [code: string]: {
             name: string;
@@ -137,19 +141,6 @@ export class ExcelReportGenerator {
     return speciesDataList.sort((a, b) =>
       a.speciesName.localeCompare(b.speciesName)
     );
-  }
-
-  private extractSpeciesNameFromFilename(filename: string): string {
-    // Extraire le nom de l'espèce du nom de fichier
-    // Ex: "barbastelle-deurope-distribution.json" -> "Barbastelle d'Europe"
-    const baseName = filename.replace('-distribution.json', '');
-    return baseName
-      .split('-')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
-      .replace(/deurope/gi, "d'Europe")
-      .replace(/dalcathoe/gi, "d'Alcathoe")
-      .replace(/dor/gi, "d'Or");
   }
 
   private async loadPrioritySpeciesSlugs(): Promise<Set<string>> {

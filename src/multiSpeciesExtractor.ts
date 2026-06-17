@@ -9,6 +9,7 @@ import {
 import { runWithConcurrency } from './utils/concurrency.js';
 import { createMetrics } from './utils/metrics.js';
 import { appendMultiSpeciesExtractionMetrics } from './utils/metricsStore.js';
+import { loadSpeciesNameMap, humanizeSlug } from './utils/speciesNames.js';
 
 /** Interface d'un extracteur départemental (simplifiée pour injection) */
 export interface IDepartmentExtractor {
@@ -180,6 +181,9 @@ export class MultiSpeciesExtractor {
         file.endsWith('-distribution.json')
       );
 
+      // Noms officiels (accents/casse) depuis la source faisant autorité.
+      const nameMap = await loadSpeciesNameMap(this.outputPath);
+
       const consolidatedData = {
         metadata: {
           extractionDate: new Date().toISOString(),
@@ -200,11 +204,8 @@ export class MultiSpeciesExtractor {
           const filePath = join(this.outputPath, file);
           const data = JSON.parse(await fs.readFile(filePath, 'utf8'));
 
-          const speciesName = file
-            .replace('-distribution.json', '')
-            .split('-')
-            .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-            .join(' ');
+          const slug = file.replace('-distribution.json', '');
+          const speciesName = nameMap.get(slug) ?? humanizeSlug(slug);
 
           const departmentsArray = Array.isArray(data)
             ? (data as Array<{ distributionStatus?: string }>)

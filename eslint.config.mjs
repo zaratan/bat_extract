@@ -5,6 +5,8 @@ import prettier from 'eslint-plugin-prettier';
 import prettierConfig from 'eslint-config-prettier';
 
 export default [
+  // Assets navigateur générés (outil de calibration) : hors périmètre du lint Node.
+  { ignores: ['scripts/calibration/**'] },
   js.configs.recommended,
   {
     files: ['src/**/*.ts', 'scripts/**/*.ts'],

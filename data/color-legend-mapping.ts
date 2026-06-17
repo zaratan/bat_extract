@@ -156,6 +156,45 @@ export class ColorLegendUtils {
   }
 
   /**
+   * Convertit une couleur hex (#rrggbb) en composantes RGB.
+   */
+  static hexToRgb(hex: string): { r: number; g: number; b: number } {
+    const h = hex.replace('#', '');
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+    };
+  }
+
+  /**
+   * Classe une couleur RGB sur l'entrée de légende la PLUS PROCHE (distance
+   * euclidienne sur les couleurs officielles). Bien plus robuste que les plages
+   * étroites face à l'anti-aliasing / la compression.
+   * @param maxDistance distance max acceptée ; au-delà, renvoie null (couleur hors légende)
+   */
+  static classifyNearest(
+    r: number,
+    g: number,
+    b: number,
+    maxDistance = 60
+  ): ColorLegendEntry | null {
+    let best: ColorLegendEntry | null = null;
+    let bestDist = Infinity;
+    for (const entry of COLOR_LEGEND_MAPPING) {
+      const c = ColorLegendUtils.hexToRgb(entry.officialColor);
+      const d = Math.sqrt(
+        (r - c.r) ** 2 + (g - c.g) ** 2 + (b - c.b) ** 2
+      );
+      if (d < bestDist) {
+        bestDist = d;
+        best = entry;
+      }
+    }
+    return bestDist <= maxDistance ? best : null;
+  }
+
+  /**
    * Retourne tous les statuts possibles
    */
   static getAllStatuses(): string[] {

@@ -1,7 +1,10 @@
 import sharp from 'sharp';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
-import { ColorLegendUtils } from '../data/color-legend-mapping.js';
+import {
+  ColorLegendUtils,
+  STATUS_TO_COLOR_MAP,
+} from '../data/color-legend-mapping.js';
 import {
   FRENCH_DEPARTMENTS,
   FrenchDepartment,
@@ -11,6 +14,7 @@ import {
   type DefaultConfig,
   type DeepPartial,
 } from './config/defaultConfig.js';
+import { detectMapBox, remapCoord, type MapBox } from './utils/mapAlignment.js';
 
 // === Nouveaux ajouts pour injection et personnalisation ===
 export interface IRawImageData {
@@ -92,6 +96,12 @@ export class SmartDepartmentExtractor {
 
     console.log(`📐 Dimensions: ${width}x${height}px`);
 
+    // Détecter la position réelle de la carte dans cette image (recalage par image).
+    const mapBox = detectMapBox(data, width, height);
+    console.log(
+      `🧭 Carte détectée: gauche=${mapBox.left.toFixed(3)} haut=${mapBox.top.toFixed(3)} bas=${mapBox.bottom.toFixed(3)}`
+    );
+
     const departmentMappings: DepartmentColorMapping[] = [];
 
     // Pour chaque département, échantillonner les couleurs dans sa région approximative
@@ -102,7 +112,8 @@ export class SmartDepartmentExtractor {
         data,
         width,
         height,
-        department
+        department,
+        mapBox
       );
 
       departmentMappings.push(mapping);
@@ -174,101 +185,89 @@ export class SmartDepartmentExtractor {
     imageData: Buffer,
     width: number,
     height: number,
-    department: FrenchDepartment
+    department: FrenchDepartment,
+    mapBox: MapBox
   ): Promise<DepartmentColorMapping> {
-    // Calculer la zone d'échantillonnage autour des coordonnées du département
-    const centerX = Math.floor(department.approximateCoords.x * width);
-    const centerY = Math.floor(department.approximateCoords.y * height);
+    // Recaler la coordonnée (repère carte de référence -> carte de cette image)
+    const aligned = remapCoord(department.approximateCoords, mapBox);
+    const centerX = Math.floor(aligned.x * width);
+    const centerY = Math.floor(aligned.y * height);
 
-    // Zone d'échantillonnage (rayon de 30 pixels autour du centre)
-    const radius = this.sampleRadius;
-    const colorCounts = new Map<string, number>();
+    // Échantillonnage par vote majoritaire : chaque pixel est rattaché à la couleur
+    // de légende la plus proche (robuste à l'anti-aliasing/compression). On élargit le
+    // rayon et on réessaie si rien n'est détecté (maxDepartmentRetries).
+    const baseRadius = this.sampleRadius;
+    const nearBlack = this.config.extraction.nearBlackThreshold;
+    const maxDist = this.config.extraction.maxColorDistance;
+    const maxRetries = this.config.extraction.maxDepartmentRetries;
 
-    for (
-      let y = Math.max(0, centerY - radius);
-      y < Math.min(height, centerY + radius);
-      y++
-    ) {
+    let votes = new Map<string, number>();
+    let total = 0;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const radius = baseRadius * (attempt + 1);
+      votes = new Map<string, number>();
+      total = 0;
       for (
-        let x = Math.max(0, centerX - radius);
-        x < Math.min(width, centerX + radius);
-        x++
+        let y = Math.max(0, centerY - radius);
+        y < Math.min(height, centerY + radius);
+        y++
       ) {
-        const pixelIndex = (y * width + x) * 3;
-        const r = imageData[pixelIndex];
-        const g = imageData[pixelIndex + 1];
-        const b = imageData[pixelIndex + 2];
-
-        // Ignorer le blanc pur et le noir pur
-        if (
-          (r === 255 && g === 255 && b === 255) ||
-          (r === 0 && g === 0 && b === 0)
+        for (
+          let x = Math.max(0, centerX - radius);
+          x < Math.min(width, centerX + radius);
+          x++
         ) {
-          continue;
-        }
+          const pixelIndex = (y * width + x) * 3;
+          const r = imageData[pixelIndex];
+          const g = imageData[pixelIndex + 1];
+          const b = imageData[pixelIndex + 2];
 
-        const colorKey = `${r},${g},${b}`;
-        colorCounts.set(colorKey, (colorCounts.get(colorKey) || 0) + 1);
+          // Ignorer traits de frontière / texte (quasi-noir)
+          if (r < nearBlack && g < nearBlack && b < nearBlack) continue;
+          // Ignorer le blanc pur = fond hors-carte (l'« absente » est crème #fffdea,
+          // donc b≈234 : il survit et sera bien classé). Évite que les départements de
+          // coin (06, 66, 67…) votent « absente » à cause du fond.
+          if (r > 250 && g > 250 && b > 250) continue;
+
+          const entry = ColorLegendUtils.classifyNearest(r, g, b, maxDist);
+          if (!entry) continue;
+          votes.set(
+            entry.extractionStatus,
+            (votes.get(entry.extractionStatus) || 0) + 1
+          );
+          total++;
+        }
+      }
+      if (total > 0) break;
+    }
+
+    // Statut gagnant = vote majoritaire
+    let distributionStatus = 'non détecté';
+    let winning = 0;
+    for (const [status, count] of votes) {
+      if (count > winning) {
+        winning = count;
+        distributionStatus = status;
       }
     }
 
-    // Trouver la couleur dominante
     let dominantColor: { r: number; g: number; b: number; hex: string } | null =
       null;
-    let maxCount = 0;
-
-    for (const [colorKey, count] of Array.from(colorCounts.entries())) {
-      if (count > maxCount && count > this.minPixelThreshold) {
-        // Minimum 10 pixels
-        const components = colorKey.split(',').map(Number);
-        if (components.length !== 3) continue;
-
-        const r = components[0];
-        const g = components[1];
-        const b = components[2];
-
-        // Vérifier que les composants sont des nombres valides
-        if (
-          typeof r !== 'number' ||
-          typeof g !== 'number' ||
-          typeof b !== 'number' ||
-          isNaN(r) ||
-          isNaN(g) ||
-          isNaN(b)
-        )
-          continue;
-
-        dominantColor = {
-          r,
-          g,
-          b,
-          hex: `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`,
-        };
-        maxCount = count;
+    if (distributionStatus !== 'non détecté') {
+      const hex = STATUS_TO_COLOR_MAP[distributionStatus];
+      if (hex) {
+        const rgb = ColorLegendUtils.hexToRgb(hex);
+        dominantColor = { r: rgb.r, g: rgb.g, b: rgb.b, hex };
       }
     }
-
-    const distributionStatus = dominantColor
-      ? this.inferDistributionStatus(dominantColor)
-      : 'non détecté';
 
     return {
       department,
       dominantColor,
       distributionStatus,
-      pixelCount: maxCount,
+      pixelCount: winning,
     };
-  }
-
-  private inferDistributionStatus(color: {
-    r: number;
-    g: number;
-    b: number;
-  }): string {
-    const { r, g, b } = color;
-
-    // Utilisation de la correspondance centralisée des couleurs
-    return ColorLegendUtils.getDistributionStatus(r, g, b);
   }
 
   private async saveDetailedResults(

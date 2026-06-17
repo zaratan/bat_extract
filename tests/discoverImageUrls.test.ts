@@ -14,7 +14,7 @@ const mockReadFile = readFile as jest.MockedFunction<typeof readFile>;
 const mockFetch = jest.fn() as jest.MockedFunction<typeof globalThis.fetch>;
 
 // Mock process.exit to prevent test termination
-const mockExit = jest.spyOn(process, 'exit').mockImplementation((code?: string | number) => {
+const mockExit = jest.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
   throw new Error(`Process exit called with code ${code}`);
 });
 

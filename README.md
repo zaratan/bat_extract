@@ -161,15 +161,15 @@ Chaque étape produit des artefacts réutilisables et n'échoue pas globalement 
 
 ### Modules principaux
 
-| Module                     | Rôle                         | Notes                                 |
-| -------------------------- | ---------------------------- | ------------------------------------- |
-| `SpeciesDataGenerator`     | Scraping liste d'espèces     | Aucune liste codée en dur             |
-| `ImageUrlDiscoverer`       | Résolution des URLs d'images | Utilise données générées précédemment |
-| `MapDownloader`            | Téléchargement contrôlé      | Délai réseau configurable             |
-| `MultiSpeciesExtractor`    | Orchestration par espèce     | Gère accumulation des erreurs         |
-| `SmartDepartmentExtractor` | Analyse couleur → statut     | Tolérances définies dans `data/`      |
-| `ExcelReportGenerator`     | Génération matrice + légende | Support autosize configurable         |
-| `BatExtractWorkflow`       | Enchaîne tout                | Option `failFast` / résilience        |
+| Module                     | Rôle                         | Notes                                                               |
+| -------------------------- | ---------------------------- | ------------------------------------------------------------------- |
+| `SpeciesDataGenerator`     | Scraping liste d'espèces     | Aucune liste codée en dur                                           |
+| `ImageUrlDiscoverer`       | Résolution des URLs d'images | Utilise données générées précédemment                               |
+| `MapDownloader`            | Téléchargement contrôlé      | Délai réseau configurable                                           |
+| `MultiSpeciesExtractor`    | Orchestration par espèce     | Gère accumulation des erreurs                                       |
+| `SmartDepartmentExtractor` | Analyse couleur → statut     | Tolérances définies dans `data/`                                    |
+| `ExcelReportGenerator`     | Génération matrice + légende | Sortie horodatée + fichier « dernier »                              |
+| `BatExtractWorkflow`       | Enchaîne tout                | Résilience : une étape en échec n'arrête pas le lot (`exitOnFatal`) |
 
 ### Conventions et objectifs immuables
 
@@ -194,21 +194,13 @@ interface DefaultConfig {
     sampleRadius: number;
     minPixelThreshold: number;
     maxDepartmentRetries: number;
+    maxColorDistance: number;
+    nearBlackThreshold: number;
   };
   network: { requestDelayMs: number; timeoutMs: number; retryCount: number };
   parallel: {
     maxConcurrentDownloads: number;
     maxConcurrentExtractions: number;
-  };
-  excel: {
-    sheetNameMatrix: string;
-    sheetNameLegend: string;
-    autosizeColumns: boolean;
-  };
-  workflow: {
-    failFast: boolean;
-    continueOnPartialErrors: boolean;
-    verbose: boolean;
   };
   priorityDetection: {
     headingClassNames: string[];
@@ -228,14 +220,14 @@ interface DefaultConfig {
 
 Clés sensibles :
 
-| Domaine           | Clé               | Rôle                               |
-| ----------------- | ----------------- | ---------------------------------- |
-| network           | requestDelayMs    | Throttling téléchargement/scraping |
-| extraction        | sampleRadius      | Rayon (px) échantillonnage couleur |
-| workflow          | failFast          | Arrêt précoce ou non               |
-| priorityDetection | headingClassNames | Classes CSS marquant priorité      |
-| images            | fileNamePattern   | Pattern fallback nommage           |
-| parallel          | maxConcurrent\*   | Concurrence contrôlée (tâches)     |
+| Domaine           | Clé                    | Rôle                                             |
+| ----------------- | ---------------------- | ------------------------------------------------ |
+| network           | requestDelayMs         | Throttling téléchargement/scraping               |
+| network           | timeoutMs / retryCount | Timeout + retries par requête (`fetchWithRetry`) |
+| extraction        | sampleRadius           | Rayon (px) échantillonnage couleur               |
+| priorityDetection | headingClassNames      | Classes CSS marquant priorité                    |
+| images            | fileNamePattern        | Pattern fallback nommage                         |
+| parallel          | maxConcurrent\*        | Concurrence contrôlée (tâches)                   |
 
 Override : fichier local `batExtract.config.json`, env `CONFIG`, argument `--config` (priorité décroissante).
 
@@ -325,9 +317,9 @@ Basée sur : heading parent (h2–h6) contenant le lien avec classe `has-orange-
 
 ```jsonc
 {
-  "network": { "requestDelayMs": 250, "retryCount": 2 },
-  "extraction": { "sampleRadius": 32, "minPixelThreshold": 12 },
-  "workflow": { "failFast": false, "continueOnPartialErrors": true },
+  "network": { "requestDelayMs": 250, "timeoutMs": 20000, "retryCount": 3 },
+  "extraction": { "sampleRadius": 6, "maxColorDistance": 60 },
+  "parallel": { "maxConcurrentDownloads": 2, "maxConcurrentExtractions": 4 },
   "priorityDetection": {
     "headingClassNames": ["has-orange-background-color"],
     "searchWindowChars": 900,
@@ -338,10 +330,10 @@ Basée sur : heading parent (h2–h6) contenant le lien avec classe `has-orange-
 ### Snippet de chargement manuel
 
 ```ts
-import { loadUserConfig } from './src/config/loadUserConfig.js';
-import { SpeciesDataGenerator } from './src/speciesDataGenerator.js';
+import { resolveUserConfigFromProcess } from './src/config/loadUserConfig.js';
+import { SpeciesDataGenerator } from './src/generateSpeciesData.js';
 
-const cfg = loadUserConfig({ argv: process.argv, env: process.env });
+const cfg = await resolveUserConfigFromProcess(process.argv.slice(2));
 await new SpeciesDataGenerator(cfg).generateSpeciesData();
 ```
 

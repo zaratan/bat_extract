@@ -26,16 +26,6 @@ export interface DefaultConfig {
     readonly maxConcurrentDownloads: number;
     readonly maxConcurrentExtractions: number;
   };
-  readonly excel: {
-    readonly sheetNameMatrix: string;
-    readonly sheetNameLegend: string;
-    readonly autosizeColumns: boolean;
-  };
-  readonly workflow: {
-    readonly failFast: boolean;
-    readonly continueOnPartialErrors: boolean;
-    readonly verbose: boolean;
-  };
   readonly priorityDetection: {
     readonly headingClassNames: readonly string[];
     readonly enableInlineStyleFallback: boolean;
@@ -75,12 +65,6 @@ export const defaultConfig: DefaultConfig = Object.freeze({
   },
   network: { requestDelayMs: 1000, timeoutMs: 15000, retryCount: 2 },
   parallel: { maxConcurrentDownloads: 3, maxConcurrentExtractions: 4 },
-  excel: {
-    sheetNameMatrix: 'Distribution',
-    sheetNameLegend: 'Légende',
-    autosizeColumns: true,
-  },
-  workflow: { failFast: false, continueOnPartialErrors: true, verbose: false },
   priorityDetection: {
     headingClassNames: ['has-orange-background-color'],
     enableInlineStyleFallback: true,

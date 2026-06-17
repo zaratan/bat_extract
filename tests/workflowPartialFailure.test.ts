@@ -2,7 +2,7 @@ import { BatExtractWorkflow, LocalStepCommandRunner } from '../src/runCompleteWo
 
 class FakeRunner extends LocalStepCommandRunner {
   private calls = 0;
-  override run(command: string): void {
+  override run(): void {
     this.calls++;
     if (this.calls === 2) {
       throw new Error('forced failure');
@@ -11,9 +11,10 @@ class FakeRunner extends LocalStepCommandRunner {
 }
 
 describe('BatExtractWorkflow partial failure handling', () => {
-  it('continues after a step failure without exiting process (failFast=false)', async () => {
+  it('continues after a step failure without exiting process', async () => {
     const runner = new FakeRunner();
-    const workflow = new BatExtractWorkflow(runner, { config: { workflow: { failFast: false, continueOnPartialErrors: true, verbose: false } as any } });
+    // exitOnFatal=false : le workflow continue malgré l'échec d'une étape sans tuer le process.
+    const workflow = new BatExtractWorkflow(runner, { exitOnFatal: false });
     await workflow.runCompleteWorkflow();
     // On ne vérifie pas l'intégralité du rapport ici (impl interne),
     // test se concentre sur absence d'exception bloquante.

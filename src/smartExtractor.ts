@@ -1,5 +1,4 @@
 import sharp from 'sharp';
-import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import {
   ColorLegendUtils,
@@ -37,7 +36,6 @@ export class SharpImageLoader implements IImageLoader {
 export interface SmartExtractorOptions {
   imageLoader?: IImageLoader;
   sampleRadius?: number; // override local
-  minPixelThreshold?: number; // override local
   config?: DeepPartial<DefaultConfig>; // configuration globale (optionnel)
 }
 
@@ -53,9 +51,7 @@ export class SmartDepartmentExtractor {
   private readonly speciesName: string;
   private readonly imageLoader: IImageLoader;
   private readonly sampleRadius: number;
-  private readonly minPixelThreshold: number;
   private readonly config: DefaultConfig;
-  private readonly outputDir: string;
 
   // Liste des départements français externalisée
   private departments: FrenchDepartment[] = FRENCH_DEPARTMENTS;
@@ -77,9 +73,6 @@ export class SmartDepartmentExtractor {
     this.imageLoader = options?.imageLoader || new SharpImageLoader();
     this.sampleRadius =
       options?.sampleRadius ?? this.config.extraction.sampleRadius;
-    this.minPixelThreshold =
-      options?.minPixelThreshold ?? this.config.extraction.minPixelThreshold;
-    this.outputDir = join(process.cwd(), this.config.paths.outputDir);
   }
 
   async extractDepartmentDistribution(): Promise<DepartmentColorMapping[]> {
@@ -129,17 +122,14 @@ export class SmartDepartmentExtractor {
       }
     }
 
-    // Sauvegarder les résultats
-    await this.saveDetailedResults(departmentMappings);
-
     console.log("\n🎯 RÉSUMÉ DE L'EXTRACTION:");
     console.log('===========================');
     const withColor = departmentMappings.filter(d => d.dominantColor);
     console.log(
-      `✅ Départements avec couleur détectée: ${withColor.length}/101`
+      `✅ Départements avec couleur détectée: ${withColor.length}/${departmentMappings.length}`
     );
     console.log(
-      `⚠️  Départements sans couleur: ${departmentMappings.length - withColor.length}/101`
+      `⚠️  Départements sans couleur: ${departmentMappings.length - withColor.length}/${departmentMappings.length}`
     );
 
     // Statistiques par statut de distribution
@@ -268,79 +258,6 @@ export class SmartDepartmentExtractor {
       distributionStatus,
       pixelCount: winning,
     };
-  }
-
-  private async saveDetailedResults(
-    mappings: DepartmentColorMapping[]
-  ): Promise<void> {
-    const results = {
-      metadata: {
-        extractionDate: new Date().toISOString(),
-        totalDepartments: mappings.length,
-        detectedDepartments: mappings.filter(m => m.dominantColor).length,
-        sourceMap: `${this.speciesName} - Distribution Atlas`,
-        sampleRadius: this.sampleRadius,
-        minPixelThreshold: this.minPixelThreshold,
-      },
-      departments: mappings.map(mapping => ({
-        code: mapping.department.code,
-        name: mapping.department.name,
-        region: mapping.department.region,
-        coordinates: mapping.department.approximateCoords,
-        color: mapping.dominantColor,
-        distributionStatus: mapping.distributionStatus,
-        pixelCount: mapping.pixelCount,
-        confidence:
-          mapping.pixelCount > 50
-            ? 'high'
-            : mapping.pixelCount > 20
-              ? 'medium'
-              : 'low',
-      })),
-      summary: {
-        byStatus: this.groupByStatus(mappings),
-        byRegion: this.groupByRegion(mappings),
-      },
-      config: {
-        sampleRadius: this.sampleRadius,
-        minPixelThreshold: this.minPixelThreshold,
-      },
-    };
-
-    const outputFilename = join(
-      this.outputDir,
-      `${this.speciesName
-        .toLowerCase()
-        .replace(/\s+/g, '-')
-        .replace(/[^a-z0-9-]/g, '')}-department-extraction.json`
-    );
-
-    await writeFile(outputFilename, JSON.stringify(results, null, 2));
-    console.log(`💾 Résultats détaillés sauvegardés dans: ${outputFilename}`);
-  }
-
-  private groupByStatus(
-    mappings: DepartmentColorMapping[]
-  ): Record<string, number> {
-    const statusCount: Record<string, number> = {};
-    mappings.forEach(mapping => {
-      statusCount[mapping.distributionStatus] =
-        (statusCount[mapping.distributionStatus] || 0) + 1;
-    });
-    return statusCount;
-  }
-
-  private groupByRegion(
-    mappings: DepartmentColorMapping[]
-  ): Record<string, number> {
-    const regionCount: Record<string, number> = {};
-    mappings
-      .filter(m => m.dominantColor)
-      .forEach(mapping => {
-        regionCount[mapping.department.region] =
-          (regionCount[mapping.department.region] || 0) + 1;
-      });
-    return regionCount;
   }
 
   async cleanup(): Promise<void> {

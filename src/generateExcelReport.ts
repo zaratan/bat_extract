@@ -4,8 +4,14 @@ import { join } from 'path';
 import {
   COLOR_LEGEND_MAPPING,
   ColorLegendEntry,
+  STATUS_TO_COLOR_MAP,
+  STATUS_TO_SHORTCODE_MAP,
 } from '../data/color-legend-mapping.js';
 import { loadSpeciesNameMap, humanizeSlug } from './utils/speciesNames.js';
+import {
+  UNRELIABLE_SPECIES_SLUGS,
+  UNRELIABLE_SPECIES_REASON,
+} from '../data/unreliable-species.js';
 
 interface SpeciesData {
   speciesName: string;
@@ -21,6 +27,18 @@ interface SpeciesData {
 
 // Couleur de fond légère pour marquer une espèce prioritaire (teinte douce dérivée du orange prioritaire)
 const PRIORITY_SPECIES_NAME_FILL = 'FFFCE8D1';
+
+/** Formate une date en chaîne `AAAAMMJJ-HHMM` (zéro-paddée, heure locale). */
+function formatTimestamp(date: Date): string {
+  const pad = (n: number): string => n.toString().padStart(2, '0');
+  const year = date.getFullYear().toString();
+  const month = pad(date.getMonth() + 1);
+  const day = pad(date.getDate());
+  const hours = pad(date.getHours());
+  const minutes = pad(date.getMinutes());
+  const seconds = pad(date.getSeconds());
+  return `${year}${month}${day}-${hours}${minutes}${seconds}`;
+}
 
 export class ExcelReportGenerator {
   private readonly outputDir: string;
@@ -58,9 +76,17 @@ export class ExcelReportGenerator {
       console.warn('⚠️  Feuille métriques non générée:', err.message);
     });
 
-    // Sauvegarder le fichier
+    // Sauvegarder : fichier horodaté (jamais écrasé) + fichier stable « dernier »
+    const timestamp = formatTimestamp(new Date());
+    const timestampedPath = join(
+      this.outputDir,
+      `bat-distribution-matrix-${timestamp}.xlsx`
+    );
+    await workbook.xlsx.writeFile(timestampedPath);
+    console.log(`💾 Rapport Excel horodaté généré: ${timestampedPath}`);
+
     await workbook.xlsx.writeFile(this.reportPath);
-    console.log(`💾 Rapport Excel généré: ${this.reportPath}`);
+    console.log(`💾 Rapport Excel (dernier) généré: ${this.reportPath}`);
   }
 
   private async loadAllSpeciesData(): Promise<SpeciesData[]> {
@@ -210,7 +236,13 @@ export class ExcelReportGenerator {
 
       // Nom de l'espèce
       const speciesCell = worksheet.getCell(row, 1);
-      speciesCell.value = species.speciesName;
+      const isUnreliable = UNRELIABLE_SPECIES_SLUGS.has(species.slug ?? '');
+      speciesCell.value = isUnreliable
+        ? `${species.speciesName} ⚠️`
+        : species.speciesName;
+      if (isUnreliable) {
+        speciesCell.note = UNRELIABLE_SPECIES_REASON;
+      }
       // Couleur de base
       let fgColor = 'FFF0F0F0';
       if (prioritySlugs.has(species.slug)) {
@@ -666,34 +698,15 @@ export class ExcelReportGenerator {
   }
 
   private getStatusColor(status: string): string {
-    const statusColorMap: { [key: string]: string } = {
-      'très rarement inventoriée': 'FFEA5257',
-      'rare ou assez rare': 'FFF7A923',
-      'peu commune ou localement commune': 'FFDBE7B0',
-      'assez commune à très commune': 'FF95CB9B',
-      'présente mais mal connue': 'FFFFEF23',
-      'disparue ou non retrouvée': 'FFB0B1B3',
-      absente: 'FFFFFDEA',
-      'statut à déterminer': 'FFEEEEEE',
-    };
-
-    return statusColorMap[status] || 'FFCCCCCC';
+    // Fallbacks pour les statuts hors légende officielle
+    if (status === 'statut à déterminer') return 'FFEEEEEE';
+    const hex = STATUS_TO_COLOR_MAP[status];
+    if (hex) return 'FF' + hex.slice(1).toUpperCase();
+    return 'FFCCCCCC';
   }
 
   private getStatusShortCode(status: string): string {
-    const shortCodeMap: { [key: string]: string } = {
-      'très rarement inventoriée': 'TR',
-      'rare ou assez rare': 'R',
-      'peu commune ou localement commune': 'PC',
-      'assez commune à très commune': 'AC',
-      'présente mais mal connue': 'PMC',
-      'disparue ou non retrouvée': 'D',
-      absente: 'A',
-      'statut à déterminer': '?',
-      'non détecté': '?',
-    };
-
-    return shortCodeMap[status] || '?';
+    return STATUS_TO_SHORTCODE_MAP[status] ?? '?';
   }
 }
 

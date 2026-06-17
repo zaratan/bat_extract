@@ -1,4 +1,4 @@
-import { SmartDepartmentExtractor, SharpImageLoader } from '../src/smartExtractor.js';
+import { SmartDepartmentExtractor } from '../src/smartExtractor.js';
 import { writeFile } from 'fs/promises';
 import sharp from 'sharp';
 
@@ -62,13 +62,8 @@ describe('SmartDepartmentExtractor', () => {
       expect(mockSharpInstance.raw).toHaveBeenCalled();
       expect(mockSharpInstance.toBuffer).toHaveBeenCalled();
 
-      // Un seul fichier de résultats détaillés est écrit (mocké, pas de persistance réelle)
-      expect(mockWriteFile).toHaveBeenCalledTimes(1);
-      const outputCall = mockWriteFile.mock.calls[0][0].toString();
-      expect(outputCall).toContain('department-extraction.json');
-      // Aucun autre fichier parasite
-      const callsExtra = mockWriteFile.mock.calls.map(c => c[0].toString());
-      expect(callsExtra.every(p => p.includes('department-extraction'))).toBe(true);
+      // smartExtractor ne persiste plus rien (saveDetailedResults supprimé)
+      expect(mockWriteFile).not.toHaveBeenCalled();
 
       expect(Array.isArray(result)).toBe(true);
       expect(result.length).toBeGreaterThan(0);

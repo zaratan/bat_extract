@@ -21,6 +21,8 @@ export interface ColorLegendEntry {
   extractionStatus: string;
   /** Description détaillée du statut */
   description: string;
+  /** Code court affiché dans la matrice Excel */
+  shortCode: string;
 }
 
 /**
@@ -36,7 +38,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce actuellement très rarement inventoriée ou exceptionnellement observée',
     extractionStatus: 'très rarement inventoriée',
-    description: 'Espèce présente mais avec très peu d\'observations récentes ou exceptionnelles'
+    description: 'Espèce présente mais avec très peu d\'observations récentes ou exceptionnelles',
+    shortCode: 'TR',
   },
   {
     officialColor: '#f7a923',
@@ -47,7 +50,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce actuellement rare ou assez rare',
     extractionStatus: 'rare ou assez rare',
-    description: 'Espèce présente mais peu fréquente, nécessitant une attention particulière'
+    description: 'Espèce présente mais peu fréquente, nécessitant une attention particulière',
+    shortCode: 'R',
   },
   {
     officialColor: '#dbe7b0',
@@ -58,7 +62,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce peu commune ou localement commune',
     extractionStatus: 'peu commune ou localement commune',
-    description: 'Espèce présente de façon modérée ou concentrée dans certaines zones'
+    description: 'Espèce présente de façon modérée ou concentrée dans certaines zones',
+    shortCode: 'PC',
   },
   {
     officialColor: '#95cb9b',
@@ -69,7 +74,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce assez commune à très commune',
     extractionStatus: 'assez commune à très commune',
-    description: 'Espèce bien établie avec des populations importantes et stables'
+    description: 'Espèce bien établie avec des populations importantes et stables',
+    shortCode: 'AC',
   },
   {
     officialColor: '#ffef23',
@@ -80,7 +86,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce présente mais mal connue',
     extractionStatus: 'présente mais mal connue',
-    description: 'Espèce signalée mais manque de données pour évaluer son statut précis'
+    description: 'Espèce signalée mais manque de données pour évaluer son statut précis',
+    shortCode: 'PMC',
   },
   {
     officialColor: '#b0b1b3',
@@ -91,7 +98,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce disparue ou non retrouvée sur la zone',
     extractionStatus: 'disparue ou non retrouvée',
-    description: 'Espèce historiquement présente mais non retrouvée lors des inventaires récents'
+    description: 'Espèce historiquement présente mais non retrouvée lors des inventaires récents',
+    shortCode: 'D',
   },
   {
     officialColor: '#fffdea',
@@ -102,7 +110,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce absente, n\'ayant jamais été trouvée',
     extractionStatus: 'absente',
-    description: 'Aucune donnée d\'observation de l\'espèce sur ce territoire'
+    description: 'Aucune donnée d\'observation de l\'espèce sur ce territoire',
+    shortCode: 'A',
   },
   {
     officialColor: '#fefefe',
@@ -113,7 +122,8 @@ export const COLOR_LEGEND_MAPPING: ColorLegendEntry[] = [
     },
     officialLabel: 'Espèce absente (variante blanche)',
     extractionStatus: 'absente',
-    description: 'Aucune donnée d\'observation de l\'espèce sur ce territoire (fond blanc pur)'
+    description: 'Aucune donnée d\'observation de l\'espèce sur ce territoire (fond blanc pur)',
+    shortCode: 'A',
   }
 ];
 
@@ -246,6 +256,16 @@ export const EXTRACTION_STATUSES = Array.from(new Set(COLOR_LEGEND_MAPPING.map(e
 export const STATUS_TO_COLOR_MAP = COLOR_LEGEND_MAPPING.reduce((map, entry) => {
   if (!map[entry.extractionStatus]) {
     map[entry.extractionStatus] = entry.officialColor;
+  }
+  return map;
+}, {} as Record<string, string>);
+
+/**
+ * Correspondance inverse : statut -> code court (pour la première occurrence)
+ */
+export const STATUS_TO_SHORTCODE_MAP = COLOR_LEGEND_MAPPING.reduce((map, entry) => {
+  if (!map[entry.extractionStatus]) {
+    map[entry.extractionStatus] = entry.shortCode;
   }
   return map;
 }, {} as Record<string, string>);

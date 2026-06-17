@@ -46,15 +46,14 @@ const mockReadFile = readFile as jest.MockedFunction<typeof readFile>;
 describe('ExcelReportGenerator', () => {
   let generator: ExcelReportGenerator;
   let mockWorkbook: any;
-  let mockWorksheet: any;
 
   beforeEach(() => {
     generator = new ExcelReportGenerator();
     jest.clearAllMocks();
 
-    // Récupérer les instances mock pour assertions
+    // Récupérer l'instance mock et repartir d'un compteur addWorksheet propre
     mockWorkbook = new (ExcelJS as any).Workbook();
-    mockWorksheet = mockWorkbook.addWorksheet('tmp');
+    mockWorkbook.addWorksheet('tmp');
     (mockWorkbook.addWorksheet as jest.Mock).mockClear();
   });
 
@@ -104,7 +103,11 @@ describe('ExcelReportGenerator', () => {
       expect((ExcelJS as any).Workbook.mock.results.length).toBeGreaterThan(0);
       expect((ExcelJS as any).Workbook.mock.results[0].value.addWorksheet).toHaveBeenCalledWith('Distribution par Département');
       expect((ExcelJS as any).Workbook.mock.results[0].value.addWorksheet).toHaveBeenCalledWith('Légende');
-      expect((ExcelJS as any).Workbook.mock.results[0].value.xlsx.writeFile).toHaveBeenCalledWith(expect.stringContaining('bat-distribution-matrix.xlsx'));
+      const writeFileMock = (ExcelJS as any).Workbook.mock.results[0].value.xlsx.writeFile;
+      // Double écriture : fichier horodaté + fichier stable « dernier »
+      expect(writeFileMock).toHaveBeenCalledTimes(2);
+      expect(writeFileMock).toHaveBeenCalledWith(expect.stringContaining('bat-distribution-matrix.xlsx'));
+      expect(writeFileMock).toHaveBeenCalledWith(expect.stringMatching(/bat-distribution-matrix-\d{8}-\d{6}\.xlsx$/));
     });
 
     it('should handle empty species data', async () => {

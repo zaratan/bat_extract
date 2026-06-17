@@ -210,8 +210,10 @@ describe('MapDownloader', () => {
     it('should handle missing species data file', async () => {
       mockReadFile.mockRejectedValue(new Error('File not found'));
 
-      // Le téléchargement devrait échouer avec process.exit(1)
-      await expect(downloader.downloadAllMaps()).rejects.toThrow('Process exit called');
+      // Le téléchargement devrait échouer avec une erreur explicite
+      await expect(downloader.downloadAllMaps()).rejects.toThrow(
+        "Impossible de charger les données d'espèces"
+      );
     });
 
     it('should handle missing discovered URLs file gracefully', async () => {
@@ -245,7 +247,8 @@ describe('MapDownloader', () => {
       // Vérifier que le téléchargement a bien eu lieu avec l'URL de fallback
       expect(mockWriteFile).toHaveBeenCalledTimes(1);
       expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('test-species-carte-test-species')
+        expect.stringContaining('test-species-carte-test-species'),
+        expect.objectContaining({ signal: expect.anything() })
       );
     });
   });

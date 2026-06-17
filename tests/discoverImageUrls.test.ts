@@ -192,14 +192,25 @@ describe('ImageUrlDiscoverer', () => {
     it('should handle missing species data file', async () => {
       mockReadFile.mockRejectedValueOnce(new Error('File not found'));
 
-      // La découverte devrait échouer avec une erreur (process.exit mocké)
-      await expect(discoverer.discoverImageUrls()).rejects.toThrow('Process exit called with code 1');
+      // La découverte devrait échouer avec une erreur explicite
+      await expect(discoverer.discoverImageUrls()).rejects.toThrow(
+        "Impossible de charger les données d'espèces"
+      );
     });
 
     it('should process multiple species with mixed results quickly (mocked delay)', async () => {
-      // Mock setTimeout pour ne pas attendre 1.5s
+      // Discoverer sans retry pour que le 500 soit retourné directement comme erreur
+      const fastDiscoverer = new ImageUrlDiscoverer({
+        network: { retryCount: 0, timeoutMs: 5000, requestDelayMs: 0 },
+      } as any);
+      // Mock setTimeout pour ne pas attendre le délai entre espèces
       const originalSetTimeout = globalThis.setTimeout;
-      (globalThis as any).setTimeout = (fn: any) => fn();
+      (globalThis as any).setTimeout = (fn: any, delay: any) => {
+        // Exécuter immédiatement uniquement les callbacks de délai court (requestDelayMs=0)
+        // Ne pas exécuter immédiatement les callbacks d'abort (delay > 0 et fn.name contient abort)
+        if (delay === 0) fn();
+        return 0;
+      };
 
       const mockSpeciesData = {
         species: [
@@ -217,7 +228,7 @@ describe('ImageUrlDiscoverer', () => {
       // Deuxième espèce: erreur HTTP
       mockFetch.mockResolvedValueOnce({ ok: false, status: 500, statusText: 'Server Error' } as Response);
 
-      const results = await discoverer.discoverImageUrls();
+      const results = await fastDiscoverer.discoverImageUrls();
       expect(results).toHaveLength(2);
       const success = results.find(r => r.slug === 'espece-a');
       const fail = results.find(r => r.slug === 'espece-b');
@@ -230,7 +241,9 @@ describe('ImageUrlDiscoverer', () => {
 
     it('should exit when species JSON is invalid', async () => {
       mockReadFile.mockResolvedValueOnce('{invalid');
-      await expect(discoverer.discoverImageUrls()).rejects.toThrow('Process exit called with code 1');
+      await expect(discoverer.discoverImageUrls()).rejects.toThrow(
+        "Impossible de charger les données d'espèces"
+      );
     });
   });
 

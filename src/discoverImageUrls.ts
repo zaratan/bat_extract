@@ -13,6 +13,7 @@ import {
   type DeepPartial,
 } from './config/defaultConfig.js';
 import { runWithConcurrency } from './utils/concurrency.js';
+import { fetchWithRetry } from './utils/fetchWithRetry.js';
 
 interface BatSpecies {
   name: string;
@@ -93,9 +94,13 @@ function extractImageUrl(html: string, slug: string): string | null {
 }
 
 /**
- * Analyse une page d'espèce pour trouver l'URL de la carte
+ * Analyse une page d'espèce pour trouver l'URL de la carte.
+ * `cfg` est requis pour accéder aux paramètres réseau.
  */
-async function analyzeSpeciesPage(species: BatSpecies): Promise<ImageInfo> {
+async function analyzeSpeciesPageWithConfig(
+  species: BatSpecies,
+  cfg: DefaultConfig
+): Promise<ImageInfo> {
   const info: ImageInfo = {
     species: species.name,
     slug: species.slug,
@@ -105,7 +110,10 @@ async function analyzeSpeciesPage(species: BatSpecies): Promise<ImageInfo> {
   try {
     console.log(`🔍 Analyse: ${species.name}`);
 
-    const response = await globalThis.fetch(species.pageUrl);
+    const response = await fetchWithRetry(species.pageUrl, {
+      timeoutMs: cfg.network.timeoutMs,
+      retryCount: cfg.network.retryCount,
+    });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
@@ -130,6 +138,14 @@ async function analyzeSpeciesPage(species: BatSpecies): Promise<ImageInfo> {
 }
 
 /**
+ * Wrapper public à 1 paramètre pour la rétro-compatibilité (exports, tests).
+ * Utilise la config par défaut.
+ */
+async function analyzeSpeciesPage(species: BatSpecies): Promise<ImageInfo> {
+  return analyzeSpeciesPageWithConfig(species, mergeConfig());
+}
+
+/**
  * Pause l'exécution pendant un délai donné
  */
 function delay(ms: number): Promise<void> {
@@ -151,7 +167,9 @@ async function loadSpeciesData(outputDir: string): Promise<BatSpecies[]> {
   } catch (error) {
     console.error("❌ Impossible de charger les données d'espèces:", error);
     console.log("💡 Exécutez d'abord: pnpm generate-species");
-    process.exit(1);
+    throw new Error(
+      "Impossible de charger les données d'espèces. Exécutez d'abord: pnpm generate-species"
+    );
   }
 }
 
@@ -174,7 +192,7 @@ async function discoverImageUrlsInternal(
     for (let i = 0; i < species.length; i++) {
       const currentSpecies = species[i];
       console.log(`[${i + 1}/${species.length}] ${currentSpecies.name}`);
-      const info = await analyzeSpeciesPage(currentSpecies);
+      const info = await analyzeSpeciesPageWithConfig(currentSpecies, cfg);
       results.push(info);
       if (i < species.length - 1) {
         await delay(delayMs);
@@ -187,7 +205,7 @@ async function discoverImageUrlsInternal(
   const resultsArr: ImageInfo[] = new Array(species.length);
   await runWithConcurrency(indexed, limit, async ({ s, i }) => {
     console.log(`[${i + 1}/${species.length}] ${s.name}`);
-    const info = await analyzeSpeciesPage(s);
+    const info = await analyzeSpeciesPageWithConfig(s, cfg);
     resultsArr[i] = info;
     return info;
   });
@@ -272,7 +290,7 @@ export class ImageUrlDiscoverer {
     return extractImageUrl(html, slug);
   }
   async analyzeSpeciesPage(species: BatSpecies): Promise<ImageInfo> {
-    return analyzeSpeciesPage(species);
+    return analyzeSpeciesPageWithConfig(species, this.config);
   }
 }
 

@@ -22,7 +22,7 @@ interface DiscoveredUrlsFile {
   [k: string]: unknown;
 }
 interface ConsolidatedSummaryFile {
-  summary?: Record<string, { detectedDepartments?: number }>;
+  species?: Array<{ detectedDepartments?: number }>;
   [k: string]: unknown;
 }
 
@@ -49,15 +49,16 @@ interface WorkflowReport {
 }
 
 export interface IStepCommandRunner {
-  run(command: string): void;
+  run(command: string, env?: Record<string, string | undefined>): void;
 }
 
 export class LocalStepCommandRunner implements IStepCommandRunner {
-  run(command: string): void {
+  run(command: string, env?: Record<string, string | undefined>): void {
     execSync(command, {
       stdio: 'pipe',
       encoding: 'utf-8',
       cwd: process.cwd(),
+      env: { ...process.env, ...env },
     });
   }
 }
@@ -139,12 +140,12 @@ export class BatExtractWorkflow {
 
       // Finalisation
       this.finalizeReport();
-      this.printFinalReport();
+      await this.printFinalReport();
     } catch (error) {
       console.error('💥 Erreur critique dans le workflow:', error);
       this.report.overallStatus = 'failed';
       this.finalizeReport();
-      this.printFinalReport();
+      await this.printFinalReport();
       if (this.shouldExitOnFatal) {
         process.exit(1);
       }
@@ -167,8 +168,8 @@ export class BatExtractWorkflow {
     let result: StepResult;
 
     try {
-      // Exécuter la commande via runner injecté
-      this.runner.run(command);
+      // Exécuter la commande via runner injecté avec la config sérialisée
+      this.runner.run(command, { CONFIG: JSON.stringify(this.config) });
 
       const duration = Date.now() - startTime;
 
@@ -370,13 +371,11 @@ export class BatExtractWorkflow {
               optional: true,
             }
           );
-          if (consolidatedData && consolidatedData.summary) {
-            const speciesSummaries = Object.values(
-              consolidatedData.summary
-            ) as Array<{ detectedDepartments?: number }>;
-            if (speciesSummaries.length > 0) {
-              const detectionRates = speciesSummaries.map(
-                species => species.detectedDepartments || 0
+          if (consolidatedData && consolidatedData.species) {
+            const speciesArr = consolidatedData.species;
+            if (speciesArr.length > 0) {
+              const detectionRates = speciesArr.map(
+                s => s.detectedDepartments || 0
               );
               averageDetection = Math.round(
                 detectionRates.reduce(
@@ -488,7 +487,7 @@ export class BatExtractWorkflow {
     }
   }
 
-  private printFinalReport(): void {
+  private async printFinalReport(): Promise<void> {
     console.log('🦇 ================================');
     console.log('🦇 RAPPORT FINAL DU WORKFLOW');
     console.log('🦇 ================================');
@@ -576,7 +575,7 @@ export class BatExtractWorkflow {
     }
 
     console.log('🦇 Workflow terminé!');
-    this.printMetricsSummary();
+    await this.printMetricsSummary();
 
     if (this.report.overallStatus === 'success') {
       console.log('🎉 Toutes les étapes ont été exécutées avec succès!');

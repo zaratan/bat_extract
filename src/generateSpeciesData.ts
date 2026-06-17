@@ -10,12 +10,11 @@ import {
   type DefaultConfig,
   type DeepPartial,
 } from './config/defaultConfig.js';
+import { fetchWithRetry } from './utils/fetchWithRetry.js';
 
 interface BatSpecies {
   /** Nom français de l'espèce */
   name: string;
-  /** Nom latin de l'espèce (si disponible) */
-  latinName?: string;
   /** URL de la page de l'espèce */
   pageUrl: string;
   /** Slug pour identifier l'espèce (dernière partie de l'URL) */
@@ -87,7 +86,10 @@ export class SpeciesDataGenerator {
     console.log('🔍 Analyse de la page des espèces...');
 
     try {
-      const response = await fetch(this.speciesListUrl);
+      const response = await fetchWithRetry(this.speciesListUrl, {
+        timeoutMs: this.config.network.timeoutMs,
+        retryCount: this.config.network.retryCount,
+      });
       if (!response.ok) {
         throw new Error(
           `Erreur HTTP: ${response.status} - ${response.statusText}`
@@ -188,77 +190,5 @@ export class SpeciesDataGenerator {
       .replace(/&gt;/g, '>')
       .replace(/&quot;/g, '"')
       .replace(/&#8217;/g, "'");
-  }
-
-  /**
-   * Enrichit les données avec les noms latins depuis les pages individuelles
-   * (et met aussi à jour la priorité si pas encore renseignée)
-   */
-  async enrichWithLatinNames(species: BatSpecies[]): Promise<BatSpecies[]> {
-    console.log('🔬 Enrichissement avec les noms latins...');
-    const enrichedSpecies: BatSpecies[] = [];
-    const delayMs = this.config.network.requestDelayMs;
-    for (let index = 0; index < species.length; index++) {
-      const sp = species[index];
-      console.log(`📖 (${index + 1}/${species.length}) ${sp.name}...`);
-      try {
-        const response = await fetch(sp.pageUrl);
-        if (!response || !response.ok) {
-          enrichedSpecies.push(sp);
-        } else {
-          const html = await response.text();
-          const latinName = this.extractLatinNameFromHtml(html);
-          const updated: BatSpecies = {
-            ...sp,
-            latinName,
-            // isPriority déjà déterminé lors de l'extraction de la liste
-          };
-          enrichedSpecies.push(updated);
-        }
-        await new Promise<void>(resolve => {
-          globalThis.setTimeout(resolve, delayMs);
-        });
-      } catch (error) {
-        console.warn(
-          `⚠️  Impossible d'extraire le nom latin pour ${sp.name}: ${error}`
-        );
-        enrichedSpecies.push(sp);
-      }
-    }
-    return enrichedSpecies;
-  }
-
-  // Nouvelle factorisation de l'extraction du nom latin depuis un HTML déjà récupéré
-  private extractLatinNameFromHtml(html: string): string | undefined {
-    const patterns = [
-      /<em[^>]*>([A-Z][a-z]+ [a-z]+)<\/em>/i,
-      /<i[^>]*>([A-Z][a-z]+ [a-z]+)<\/i>/i,
-      /\(([A-Z][a-z]+ [a-z]+)\)/,
-      /<span[^>]*class="[^"]*latin[^"]*"[^>]*>([A-Z][a-z]+ [a-z]+)<\/span>/i,
-    ];
-    for (const pattern of patterns) {
-      const match = html.match(pattern);
-      if (match && match[1]) {
-        const latinName = match[1].trim();
-        if (/^[A-Z][a-z]+ [a-z]+$/.test(latinName)) return latinName;
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * Extrait le nom latin depuis une page d'espèce
-   */
-  private async extractLatinName(pageUrl: string): Promise<string | undefined> {
-    // Conservée pour compat compat éventuelle (utilisée par tests existants),
-    // mais redirige vers logique factorisée.
-    try {
-      const response = await fetch(pageUrl);
-      if (!response || !response.ok) return undefined;
-      const html = await response.text();
-      return this.extractLatinNameFromHtml(html);
-    } catch {
-      return undefined;
-    }
   }
 }

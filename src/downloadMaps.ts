@@ -14,6 +14,7 @@ import {
   type DeepPartial,
 } from './config/defaultConfig.js';
 import { runWithConcurrency } from './utils/concurrency.js';
+import { fetchWithRetry } from './utils/fetchWithRetry.js';
 
 interface BatSpecies {
   name: string;
@@ -36,6 +37,8 @@ interface DiscoveredUrls {
   validImageUrls: { [slug: string]: string };
 }
 
+type DownloadStatus = 'success' | 'error' | 'skipped';
+
 /**
  * Charge les données d'espèces depuis le fichier JSON généré
  */
@@ -52,7 +55,9 @@ async function loadSpeciesData(outputDir: string): Promise<BatSpecies[]> {
   } catch (error) {
     console.error("❌ Impossible de charger les données d'espèces:", error);
     console.log("💡 Exécutez d'abord: pnpm generate-species");
-    process.exit(1);
+    throw new Error(
+      "Impossible de charger les données d'espèces. Exécutez d'abord: pnpm generate-species"
+    );
   }
 }
 
@@ -108,10 +113,14 @@ async function getImageUrl(
 async function downloadImage(
   url: string,
   filePath: string,
-  _speciesName: string
+  _speciesName: string,
+  cfg: DefaultConfig
 ): Promise<boolean> {
   try {
-    const response = await fetch(url);
+    const response = await fetchWithRetry(url, {
+      timeoutMs: cfg.network.timeoutMs,
+      retryCount: cfg.network.retryCount,
+    });
     if (!response.ok) {
       console.log(
         `   ❌ Erreur HTTP ${response.status}: ${response.statusText}`
@@ -149,11 +158,85 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-async function downloadAllMapsInternal(cfg: DefaultConfig): Promise<void> {
-  const imagesDir = join(process.cwd(), cfg.paths.imagesDir);
+/**
+ * Télécharge une liste d'espèces et affiche un rapport final.
+ * Gère les modes séquentiel (limit=1) et parallèle.
+ */
+async function downloadSpeciesList(
+  speciesList: BatSpecies[],
+  cfg: DefaultConfig,
+  imagesDir: string
+): Promise<void> {
   const outputDir = cfg.paths.outputDir;
   const delayMs = cfg.network.requestDelayMs;
-  const species = await loadSpeciesData(outputDir);
+  const limit = Math.max(1, cfg.parallel.maxConcurrentDownloads || 1);
+
+  if (limit > 1) {
+    console.log(
+      `⚙️  Mode parallèle limité: ${limit} téléchargements simultanés`
+    );
+  }
+
+  let successCount = 0;
+  let errorCount = 0;
+  let skippedCount = 0;
+
+  const processSpecies = async (
+    currentSpecies: BatSpecies,
+    index: number
+  ): Promise<DownloadStatus> => {
+    const filename = generateFileName(currentSpecies.slug, cfg);
+    const filePath = join(imagesDir, filename);
+    console.log(`[${index + 1}/${speciesList.length}] ${currentSpecies.name}`);
+    if (existsSync(filePath)) {
+      console.log('   ⏭️  Fichier déjà présent, passage au suivant');
+      return 'skipped';
+    }
+    const imageUrl = await getImageUrl(currentSpecies.slug, outputDir, cfg);
+    console.log(`   🔗 URL: ${imageUrl}`);
+    const success = await downloadImage(
+      imageUrl,
+      filePath,
+      currentSpecies.name,
+      cfg
+    );
+    return success ? 'success' : 'error';
+  };
+
+  // Agrégation défensive : tout statut non reconnu (ex: une Error remontée par
+  // runWithConcurrency si un worker venait à throw) compte comme une erreur,
+  // jamais comme un « déjà présent ».
+  const tally = (status: DownloadStatus | Error): void => {
+    if (status === 'success') successCount++;
+    else if (status === 'skipped') skippedCount++;
+    else errorCount++;
+  };
+
+  if (limit === 1) {
+    for (let i = 0; i < speciesList.length; i++) {
+      tally(await processSpecies(speciesList[i], i));
+      if (i < speciesList.length - 1) await delay(delayMs);
+      console.log('');
+    }
+  } else {
+    const statuses = await runWithConcurrency(
+      speciesList,
+      limit,
+      processSpecies
+    );
+    statuses.forEach(tally);
+  }
+
+  console.log(`📊 Total: ${speciesList.length}`);
+  console.log(`✅ Succès: ${successCount}`);
+  console.log(`⏭️ Déjà présents: ${skippedCount}`);
+  console.log(`❌ Erreurs: ${errorCount}`);
+  console.log(`📁 Dossier: ${imagesDir}`);
+}
+
+async function downloadAllMapsInternal(cfg: DefaultConfig): Promise<void> {
+  const imagesDir = join(process.cwd(), cfg.paths.imagesDir);
+  const species = await loadSpeciesData(cfg.paths.outputDir);
   console.log(
     `🦇 Début du téléchargement de ${species.length} cartes de distribution\n`
   );
@@ -161,70 +244,12 @@ async function downloadAllMapsInternal(cfg: DefaultConfig): Promise<void> {
     await mkdir(imagesDir, { recursive: true });
     console.log(`📁 Dossier créé: ${imagesDir}\n`);
   }
-  const limit = Math.max(1, cfg.parallel.maxConcurrentDownloads || 1);
-  if (limit > 1) {
-    console.log(
-      `⚙️  Mode parallèle limité: ${limit} téléchargements simultanés`
-    );
-  }
-  let successCount = 0;
-  let errorCount = 0;
-  if (limit === 1) {
-    for (let i = 0; i < species.length; i++) {
-      const currentSpecies = species[i];
-      const filename = generateFileName(currentSpecies.slug, cfg);
-      const filePath = join(imagesDir, filename);
-      console.log(`[${i + 1}/${species.length}] ${currentSpecies.name}`);
-      if (existsSync(filePath)) {
-        console.log('   ⏭️  Fichier déjà présent, passage au suivant');
-      } else {
-        const imageUrl = await getImageUrl(currentSpecies.slug, outputDir, cfg);
-        console.log(`   🔗 URL: ${imageUrl}`);
-        const success = await downloadImage(
-          imageUrl,
-          filePath,
-          currentSpecies.name
-        );
-        if (success) successCount++;
-        else errorCount++;
-      }
-      if (i < species.length - 1) await delay(delayMs);
-      console.log('');
-    }
-  } else {
-    await runWithConcurrency(species, limit, async (currentSpecies, index) => {
-      const filename = generateFileName(currentSpecies.slug, cfg);
-      const filePath = join(imagesDir, filename);
-      console.log(`[${index + 1}/${species.length}] ${currentSpecies.name}`);
-      if (existsSync(filePath)) {
-        console.log('   ⏭️  Fichier déjà présent, passage au suivant');
-        return;
-      }
-      const imageUrl = await getImageUrl(currentSpecies.slug, outputDir, cfg);
-      console.log(`   🔗 URL: ${imageUrl}`);
-      const success = await downloadImage(
-        imageUrl,
-        filePath,
-        currentSpecies.name
-      );
-      if (success) successCount++;
-      else errorCount++;
-    });
-  }
-  console.log('🦇 ================================');
-  console.log('🦇 RAPPORT DE TÉLÉCHARGEMENT');
-  console.log('🦇 ================================');
-  console.log(`📊 Total: ${species.length}`);
-  console.log(`✅ Succès: ${successCount}`);
-  console.log(`❌ Erreurs: ${errorCount}`);
-  console.log(`📁 Dossier: ${imagesDir}`);
+  await downloadSpeciesList(species, cfg, imagesDir);
 }
 
 async function downloadPriorityMapsInternal(cfg: DefaultConfig): Promise<void> {
   const imagesDir = join(process.cwd(), cfg.paths.imagesDir);
-  const outputDir = cfg.paths.outputDir;
-  const delayMs = cfg.network.requestDelayMs;
-  const allSpecies = await loadSpeciesData(outputDir);
+  const allSpecies = await loadSpeciesData(cfg.paths.outputDir);
   const prioritySpecies = allSpecies.filter(s => s.isPriority);
   console.log(
     `🎯 Téléchargement des espèces prioritaires (${prioritySpecies.length} sur ${allSpecies.length})\n`
@@ -233,71 +258,7 @@ async function downloadPriorityMapsInternal(cfg: DefaultConfig): Promise<void> {
     await mkdir(imagesDir, { recursive: true });
     console.log(`📁 Dossier créé: ${imagesDir}\n`);
   }
-  const limit = Math.max(1, cfg.parallel.maxConcurrentDownloads || 1);
-  if (limit > 1) {
-    console.log(
-      `⚙️  Mode parallèle limité: ${limit} téléchargements simultanés`
-    );
-  }
-  let successCount = 0;
-  let errorCount = 0;
-  if (limit === 1) {
-    for (let i = 0; i < prioritySpecies.length; i++) {
-      const currentSpecies = prioritySpecies[i];
-      const filename = generateFileName(currentSpecies.slug, cfg);
-      const filePath = join(imagesDir, filename);
-      console.log(
-        `[${i + 1}/${prioritySpecies.length}] ${currentSpecies.name} 🎯`
-      );
-      if (existsSync(filePath)) {
-        console.log('   ⏭️  Fichier déjà présent, passage au suivant');
-      } else {
-        const imageUrl = await getImageUrl(currentSpecies.slug, outputDir, cfg);
-        console.log(`   🔗 URL: ${imageUrl}`);
-        const success = await downloadImage(
-          imageUrl,
-          filePath,
-          currentSpecies.name
-        );
-        if (success) successCount++;
-        else errorCount++;
-      }
-      if (i < prioritySpecies.length - 1) await delay(delayMs);
-      console.log('');
-    }
-  } else {
-    await runWithConcurrency(
-      prioritySpecies,
-      limit,
-      async (currentSpecies, index) => {
-        const filename = generateFileName(currentSpecies.slug, cfg);
-        const filePath = join(imagesDir, filename);
-        console.log(
-          `[${index + 1}/${prioritySpecies.length}] ${currentSpecies.name} 🎯`
-        );
-        if (existsSync(filePath)) {
-          console.log('   ⏭️  Fichier déjà présent, passage au suivant');
-          return;
-        }
-        const imageUrl = await getImageUrl(currentSpecies.slug, outputDir, cfg);
-        console.log(`   🔗 URL: ${imageUrl}`);
-        const success = await downloadImage(
-          imageUrl,
-          filePath,
-          currentSpecies.name
-        );
-        if (success) successCount++;
-        else errorCount++;
-      }
-    );
-  }
-  console.log('🦇 ================================');
-  console.log('🦇 RAPPORT DE TÉLÉCHARGEMENT');
-  console.log('🦇 ================================');
-  console.log(`📊 Total: ${prioritySpecies.length}`);
-  console.log(`✅ Succès: ${successCount}`);
-  console.log(`❌ Erreurs: ${errorCount}`);
-  console.log(`📁 Dossier: ${imagesDir}`);
+  await downloadSpeciesList(prioritySpecies, cfg, imagesDir);
 }
 
 /**

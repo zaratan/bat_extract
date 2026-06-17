@@ -190,41 +190,6 @@ describe('SpeciesDataGenerator', () => {
     });
   });
 
-  describe('latin name pattern detection', () => {
-    const patterns = [
-      {
-        html: `<div class="entry-content"><p>Texte <em>Myotis myotis</em> fin.</p></div>`,
-        expected: 'Myotis myotis'
-      },
-      {
-        html: `<div class="entry-content"><p>Texte <i>Plecotus auritus</i> fin.</p></div>`,
-        expected: 'Plecotus auritus'
-      },
-      {
-        html: `<div class="entry-content"><p>Le Murin (Rhinolophus ferrumequinum) est présent...</p></div>`,
-        expected: 'Rhinolophus ferrumequinum'
-      },
-      {
-        html: `<div class="entry-content"><span class="latin">Miniopterus schreibersii</span></div>`,
-        expected: 'Miniopterus schreibersii'
-      }
-    ];
-
-    for (const { html, expected } of patterns) {
-      it(`should extract latin name pattern: ${expected}`, async () => {
-        const species = [{
-          name: 'Test',
-            slug: 'test',
-            pageUrl: 'https://plan-actions-chiropteres.fr/test/',
-            isPriority: false,
-        }];
-        mockFetch.mockResolvedValueOnce({ ok: true, status: 200, text: () => Promise.resolve(html) } as Response);
-        const enriched = await generator.enrichWithLatinNames(species as any);
-        expect(enriched[0].latinName).toBe(expected);
-      });
-    }
-  });
-
   describe('priority detection configuration', () => {
     it('should detect priority via inline style fallback when class is absent', async () => {
       generator = new SpeciesDataGenerator({

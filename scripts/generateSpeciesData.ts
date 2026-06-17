@@ -17,9 +17,6 @@ async function main(): Promise<void> {
     console.log('');
     console.log('🎉 Génération terminée avec succès!');
     console.log('📄 Fichier créé: output/generated-species-data.json');
-    console.log('');
-    console.log('💡 Pour enrichir avec les noms latins (optionnel):');
-    console.log('   Modifiez le script pour appeler enrichWithLatinNames()');
   } catch (error) {
     console.error('💥 Erreur fatale:', error);
     process.exit(1);

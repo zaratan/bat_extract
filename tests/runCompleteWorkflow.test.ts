@@ -5,10 +5,9 @@ jest.mock('child_process', () => ({ execSync: jest.fn(() => '') }));
 import { BatExtractWorkflow, IStepCommandRunner } from '../src/runCompleteWorkflow.js';
 import * as fsPromises from 'fs/promises';
 import * as fs from 'fs';
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { join } from 'path';
 import * as os from 'os';
-import * as childProcess from 'child_process';
 import { mergeConfig } from '../src/config/defaultConfig.js';
 
 class MockRunner implements IStepCommandRunner {
@@ -51,7 +50,7 @@ function setupFilesystem(options: { corruptConsolidated?: boolean } = {}) {
   if (!options.corruptConsolidated) {
     fs.writeFileSync(
       join(outputDir, 'consolidated-species-report.json'),
-      JSON.stringify({ summary: { A: { detectedDepartments: 10 }, B: { detectedDepartments: 20 } } })
+      JSON.stringify({ species: [{ detectedDepartments: 10 }, { detectedDepartments: 20 }] })
     );
   } else {
     fs.writeFileSync(

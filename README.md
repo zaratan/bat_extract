@@ -29,7 +29,7 @@ Vous obtenez un grand tableau : lignes = espèces, colonnes = départements, cel
 | Élément              | Pourquoi                     | Comment vérifier               |
 | -------------------- | ---------------------------- | ------------------------------ |
 | Internet             | Télécharger cartes & données | Ouvrir un site web             |
-| Node.js (version 22) | Faire tourner le programme   | `node --version` dans Terminal |
+| Node.js (version 24) | Faire tourner le programme   | `node --version` dans Terminal |
 | pnpm                 | Installer les composants     | `pnpm --version`               |
 
 > Si les commandes ci‑dessus ne fonctionnent pas : demander à un collègue technique ou suivre un guide d'installation Node.js + pnpm.
@@ -276,12 +276,13 @@ Précautions :
 - Garde global : échec si un test tente un fetch réel
 - Couverture élevée sur chemins d'erreur critiques
 - Lint : ESLint + Prettier (hooks Husky + CI)
-- CI : lint + types + tests sur Node 20/22
+- CI : lint + types + tests sur Node 24
 
 ### Détails techniques clés
 
 - Mapping couleurs : `data/color-legend-mapping.ts` (tolérances + utilitaires)
-- Localisation départements : fichier statique dédié
+- Localisation départements : fichier statique dédié (`data/french-departments.ts`)
+- Couverture : **94 départements** = France métropolitaine **hors Corse (2A/2B) et hors DOM/TOM**. Les cartes source ne distinguent pas la Corse de façon fiable ; elle est donc volontairement exclue.
 - Extraction couleur : échantillonnage centré + agrégation (évite scanning total)
 - Gestion erreurs : accumulation + rapports JSON consolidés
 

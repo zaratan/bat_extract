@@ -59,7 +59,7 @@ extractions/
 *-distribution.json
 !package.json
 !tsconfig.json
-!eslint.config.js
+!eslint.config.mjs
 
 # Images (keep README.md but ignore actual images)
 images/*

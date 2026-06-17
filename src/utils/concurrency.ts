@@ -1,5 +1,10 @@
 /**
- * Utilitaire de parallélisation limitée (pool simple)\n * Lance jusqu'à `limit` promesses simultanément tout en conservant\n * l'ordre des résultats (index d'origine).\n *\n * Idempotent / sans état externe : pure sur ses paramètres.\n */
+ * Utilitaire de parallélisation limitée (pool simple).
+ * Lance jusqu'à `limit` promesses simultanément tout en conservant
+ * l'ordre des résultats (index d'origine).
+ *
+ * Idempotent / sans état externe : pur sur ses paramètres.
+ */
 export async function runWithConcurrency<T, R>(
   items: readonly T[],
   limit: number,

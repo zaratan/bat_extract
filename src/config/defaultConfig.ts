@@ -10,7 +10,6 @@ export interface DefaultConfig {
   };
   readonly extraction: {
     readonly sampleRadius: number;
-    readonly minPixelThreshold: number;
     readonly maxDepartmentRetries: number;
     /** Distance RGB max pour rattacher un pixel à une couleur de légende */
     readonly maxColorDistance: number;
@@ -58,7 +57,6 @@ export const defaultConfig: DefaultConfig = Object.freeze({
   paths: { imagesDir: 'images', outputDir: 'output', tempDir: '.tmp' },
   extraction: {
     sampleRadius: 6, // petit : éviter de déborder sur les départements voisins (centre fiable)
-    minPixelThreshold: 10,
     maxDepartmentRetries: 4, // si rien au centre, on élargit progressivement
     maxColorDistance: 60,
     nearBlackThreshold: 60,
@@ -155,9 +153,6 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 export function validateConfig(cfg: DefaultConfig): void {
   if (cfg.extraction.sampleRadius <= 0) {
     throw new Error('sampleRadius doit être > 0');
-  }
-  if (cfg.extraction.minPixelThreshold < 0) {
-    throw new Error('minPixelThreshold doit être >= 0');
   }
 }
 

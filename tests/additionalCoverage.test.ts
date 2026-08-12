@@ -123,7 +123,7 @@ describe('Couverture supplémentaire', () => {
       });
     });
     const { SmartDepartmentExtractor: SE } = await import('../src/smartExtractor.js');
-    const extractor = new SE(undefined, 'Test Noir', { config: mergeConfig({ extraction: { sampleRadius: 1, minPixelThreshold: 1 } }) as any });
+    const extractor = new SE(undefined, 'Test Noir', { config: mergeConfig({ extraction: { sampleRadius: 1 } }) as any });
     const { summary } = await extractor.extractWithSummary();
     expect(summary.byStatus['non détecté']).toBeGreaterThan(0);
   });

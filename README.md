@@ -192,7 +192,6 @@ interface DefaultConfig {
   paths: { imagesDir: string; outputDir: string; tempDir: string };
   extraction: {
     sampleRadius: number;
-    minPixelThreshold: number;
     maxDepartmentRetries: number;
     maxColorDistance: number;
     nearBlackThreshold: number;

@@ -33,9 +33,4 @@ describe('config merge & validation', () => {
     const bad = mergeConfig({ extraction: { sampleRadius: 0 } });
     expect(() => validateConfig(bad)).toThrow(/sampleRadius/);
   });
-
-  it('validateConfig fails for negative minPixelThreshold', () => {
-    const bad = mergeConfig({ extraction: { minPixelThreshold: -1 } });
-    expect(() => validateConfig(bad)).toThrow(/minPixelThreshold/);
-  });
 });
